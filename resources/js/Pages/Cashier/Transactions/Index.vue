@@ -14,6 +14,7 @@ const props = defineProps({
     menus: { type: Array, default: () => [] },
     rekeningBanks: { type: Array, default: () => [] },
     transaksi: { type: Object, default: null },
+    pendingTransactions: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -64,7 +65,7 @@ const {
 } = useCashierTransaction(props.menus, props.rekeningBanks);
 
 // Struk dimuat dari alamat (props), bukan dari state,
-// supaya refresh dan tombol Back konsisten
+// supaya refresh dan tombol Back konsisten.
 watch(
     () => props.transaksi,
     (nilai) => {
@@ -75,6 +76,30 @@ watch(
 
 const logout = () => {
     router.post(route("logout"));
+};
+
+// Membuka kembali transaksi transfer yang masih tertunda.
+const openPendingTransaction = (nomorTransaksi) => {
+    router.visit(
+        route("cashier.transactions.show", nomorTransaksi)
+    );
+};
+
+// Mengubah tanggal transaksi ke format Indonesia.
+const formatPendingDate = (tanggal) => {
+    if (!tanggal) return "-";
+
+    const date = new Date(tanggal);
+
+    if (Number.isNaN(date.getTime())) return "-";
+
+    return new Intl.DateTimeFormat("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+    }).format(date);
 };
 
 const openPayment = () => {
@@ -95,7 +120,7 @@ const finishTransaction = async () => {
     if (result) {
         showPayment.value = false;
 
-        // Coba semua kemungkinan nama field, dari hasil maupun dari state
+        // Coba semua kemungkinan nama field.
         const sumber =
             (typeof result === "object" ? result : null) ||
             transactionResult.value ||
@@ -107,7 +132,8 @@ const finishTransaction = async () => {
             sumber.transaction_number ||
             null;
 
-        // Kosongkan keranjang agar tombol Back tidak memunculkan pesanan lama
+        // Kosongkan keranjang agar tombol Back tidak
+        // memunculkan pesanan lama.
         clearCart();
 
         if (nomor) {
@@ -142,7 +168,7 @@ const startNewTransaction = () => {
     errors.value = {};
     errorMessage.value = "";
 
-    // Kembali ke alamat kasir utama
+    // Kembali ke alamat kasir utama.
     router.visit(route("cashier.transactions.index"));
 };
 
@@ -249,6 +275,66 @@ const printReceipt = () => {
                     <div class="transaction-counter">
                         <span>Jumlah Pesanan</span>
                         <strong>{{ totalItems }} Item</strong>
+                    </div>
+                </section>
+
+                <!-- Daftar transaksi transfer yang masih tertunda -->
+                <section
+                    v-if="pendingTransactions.length && !showPayment"
+                    class="pending-transactions"
+                >
+                    <div class="pending-heading">
+                        <div>
+                            <span class="pending-eyebrow">
+                                TRANSAKSI TERTUNDA
+                            </span>
+
+                            <h2>Menunggu Konfirmasi Pembayaran</h2>
+
+                            <p>
+                                Pilih transaksi untuk membuka kembali detail
+                                dan melakukan konfirmasi pembayaran.
+                            </p>
+                        </div>
+
+                        <span class="pending-count">
+                            {{ pendingTransactions.length }} Transaksi
+                        </span>
+                    </div>
+
+                    <div class="pending-list">
+                        <div
+                            v-for="transaksi in pendingTransactions"
+                            :key="transaksi.id"
+                            class="pending-item"
+                        >
+                            <div class="pending-info">
+                                <strong>
+                                    {{ transaksi.nomor_transaksi }}
+                                </strong>
+
+                                <span>
+                                    {{ formatPendingDate(transaksi.created_at) }}
+                                </span>
+                            </div>
+
+                            <div class="pending-action">
+                                <strong>
+                                    {{ formatRupiah(transaksi.total_harga || 0) }}
+                                </strong>
+
+                                <button
+                                    type="button"
+                                    @click="
+                                        openPendingTransaction(
+                                            transaksi.nomor_transaksi
+                                        )
+                                    "
+                                >
+                                    Buka Transaksi
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -369,6 +455,7 @@ const printReceipt = () => {
                               : "TRANSAKSI SELESAI"
                     }}
                 </span>
+
                 <h1>
                     {{
                         isPendingTransfer
@@ -378,6 +465,7 @@ const printReceipt = () => {
                               : "Pembayaran Berhasil!"
                     }}
                 </h1>
+
                 <p class="result-description">
                     {{
                         isPendingTransfer
@@ -401,6 +489,7 @@ const printReceipt = () => {
                         />
 
                         <h2>AYAM JAGAL</h2>
+
                         <p class="receipt-tagline">
                             SAK WAREGE, SAK PEDESE, SAK KEMBUNGE
                         </p>
@@ -493,30 +582,21 @@ const printReceipt = () => {
                             <div class="receipt-payment-row">
                                 <span>Bank Tujuan</span>
                                 <strong>
-                                    {{
-                                        transactionResult.nama_bank ||
-                                        "-"
-                                    }}
+                                    {{ transactionResult.nama_bank || "-" }}
                                 </strong>
                             </div>
 
                             <div class="receipt-payment-row">
                                 <span>No. Rekening</span>
                                 <strong>
-                                    {{
-                                        transactionResult.nomor_rekening ||
-                                        "-"
-                                    }}
+                                    {{ transactionResult.nomor_rekening || "-" }}
                                 </strong>
                             </div>
 
                             <div class="receipt-payment-row">
                                 <span>Atas Nama</span>
                                 <strong>
-                                    {{
-                                        transactionResult.atas_nama ||
-                                        "-"
-                                    }}
+                                    {{ transactionResult.atas_nama || "-" }}
                                 </strong>
                             </div>
                         </template>
@@ -707,6 +787,115 @@ const printReceipt = () => {
     color: #ca0708;
     font-size: 16px;
     font-weight: 800;
+}
+
+/* Daftar transaksi transfer yang menunggu konfirmasi */
+.pending-transactions {
+    margin-bottom: 24px;
+    padding: 20px;
+    border: 1px solid #f1d7a5;
+    border-radius: 12px;
+    background: #fffdf7;
+    animation: fadeUp 0.35s ease both;
+}
+
+.pending-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 17px;
+}
+
+.pending-eyebrow {
+    color: #b45309;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.pending-heading h2 {
+    margin: 6px 0;
+    color: #252525;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.pending-heading p {
+    margin: 0;
+    color: #777777;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.pending-count {
+    flex-shrink: 0;
+    padding: 7px 11px;
+    border-radius: 20px;
+    color: #92400e;
+    background: #fef3c7;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.pending-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.pending-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 14px;
+    border: 1px solid #eeeeee;
+    border-radius: 9px;
+    background: #ffffff;
+}
+
+.pending-info,
+.pending-action {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.pending-info strong {
+    color: #333333;
+    font-size: 13px;
+}
+
+.pending-info span {
+    color: #888888;
+    font-size: 11px;
+}
+
+.pending-action {
+    align-items: flex-end;
+}
+
+.pending-action strong {
+    color: #ca0708;
+    font-size: 13px;
+}
+
+.pending-action button {
+    min-height: 34px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 7px;
+    color: #ffffff;
+    background: #ca0708;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.pending-action button:hover {
+    background: #a80000;
 }
 
 .cashier-workspace {
@@ -1188,6 +1377,28 @@ const printReceipt = () => {
         flex-direction: row;
         align-items: center;
         justify-content: space-between;
+    }
+
+    .pending-transactions {
+        padding: 15px;
+    }
+
+    .pending-heading {
+        flex-direction: column;
+    }
+
+    .pending-item {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .pending-action {
+        width: 100%;
+        align-items: stretch;
+    }
+
+    .pending-action button {
+        min-height: 40px;
     }
 
     .result-card {

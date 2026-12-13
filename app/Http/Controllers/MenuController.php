@@ -139,23 +139,22 @@ class MenuController extends Controller
     }
 
     /**
-     * Menampilkan daftar menu aktif untuk kasir.
-     */
-        /**
-     * Menampilkan daftar menu aktif untuk kasir.
+     * Menampilkan daftar menu aktif dan transaksi tertunda untuk kasir.
      */
     public function cashierIndex(): Response
     {
-        return Inertia::render('Cashier/Transactions/Index', $this->dataKasir());
+        return Inertia::render(
+            'Cashier/Transactions/Index',
+            $this->dataKasir()
+        );
     }
 
     /**
-     * Menampilkan struk berdasarkan nomor transaksi di alamat.
-     * Halamannya sama dengan kasir, tetapi struk dimuat dari basis data.
+     * Menampilkan transaksi berdasarkan nomor transaksi di alamat.
      */
     public function cashierShow(Request $request, Transaksi $transaksi): Response
     {
-        // Kasir hanya boleh membuka struk miliknya sendiri
+        // Kasir hanya boleh membuka transaksi miliknya sendiri.
         abort_if(
             $transaksi->user_id !== $request->user()->id,
             403,
@@ -169,7 +168,7 @@ class MenuController extends Controller
     }
 
     /**
-     * Data menu aktif dan rekening bank aktif untuk halaman kasir.
+     * Data menu aktif, rekening bank aktif, dan transaksi transfer tertunda.
      */
     private function dataKasir(): array
     {
@@ -201,9 +200,22 @@ class MenuController extends Controller
                 ];
             });
 
+        // Ambil transaksi yang masih menunggu konfirmasi
+        // dan hanya milik kasir yang sedang login.
+        $pendingTransactions = Transaksi::where('user_id', auth()->id())
+            ->where('status', 'menunggu_konfirmasi')
+            ->latest()
+            ->get([
+                'id',
+                'nomor_transaksi',
+                'total_harga',
+                'created_at',
+            ]);
+
         return [
             'menus' => $menus,
             'rekeningBanks' => $rekeningBanks,
+            'pendingTransactions' => $pendingTransactions,
         ];
     }
 }
